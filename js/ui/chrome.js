@@ -13,6 +13,7 @@ const NAV = [
   { key: "calculators", label: "Calculators", href: "calculators.html" },
   { key: "evaluator", label: "Design check", href: "evaluator.html" },
   { key: "planner", label: "Planner", href: "planner.html" },
+  { key: "line", label: "Line survey", href: "line.html" },
   { key: "mods", label: "Mods", href: "mods.html" },
   { key: "reference", label: "Reference", href: "reference.html" },
 ];
@@ -92,6 +93,7 @@ function footerHTML() {
             <li><a href="calculators.html">Calculators</a></li>
             <li><a href="evaluator.html">Design check</a></li>
             <li><a href="planner.html">Route planner</a></li>
+            <li><a href="line.html">Line survey</a></li>
             <li><a href="reference.html">Reference &amp; sources</a></li>
           </ul>
         </div>

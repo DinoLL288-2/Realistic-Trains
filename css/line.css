@@ -1,0 +1,461 @@
+/* ============================================================
+   Line survey: whole-line map, elevation/speed profile, tables
+   ============================================================ */
+
+.line-shell {
+  padding-top: 1.8rem;
+}
+
+.line-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 0.62fr);
+  gap: 1.2rem;
+  margin-bottom: 1.4rem;
+}
+
+.line-layout {
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  gap: 1.4rem;
+  align-items: start;
+}
+
+.line-side {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.2rem;
+}
+
+.line-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.2rem;
+}
+
+.line-main > .plan-panel {
+  min-width: 0;
+}
+
+.line-options-grid {
+  grid-template-columns: 1fr 1fr;
+  gap: 0.7rem;
+}
+
+.line-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.4rem;
+  padding: 0.6rem 0.7rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.line-section-list {
+  max-height: 520px;
+  overflow-y: auto;
+}
+
+/* ---------- Survey at a glance ---------- */
+
+.line-glance {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.1rem 0.9rem;
+  margin: 0;
+}
+
+.line-glance > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.32rem 0;
+  border-bottom: 1px solid var(--line-faint);
+}
+
+.line-glance dt {
+  font-family: var(--font-ui);
+  font-size: 0.66rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--paper-faint);
+}
+
+.line-glance dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--paper);
+  text-align: right;
+}
+
+/* ---------- Line map ---------- */
+
+.line-map {
+  min-height: 280px;
+}
+
+.line-map svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.line-map .line-track {
+  fill: none;
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.line-map .line-track--ok {
+  stroke: var(--moss-400);
+}
+
+.line-map .line-track--caution {
+  stroke: var(--caution);
+}
+
+.line-map .line-track--critical {
+  stroke: var(--critical);
+}
+
+.line-map .feature-junction {
+  fill: var(--brass);
+}
+
+.line-map .map-label {
+  fill: var(--paper-mute);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  paint-order: stroke;
+  stroke: var(--ink-800);
+  stroke-width: 3px;
+}
+
+.line-map .map-label--station {
+  fill: var(--paper);
+  font-weight: 600;
+}
+
+.line-map .end-mark {
+  fill: var(--paper);
+  stroke: var(--ink-900);
+  stroke-width: 1.5;
+}
+
+.line-legend {
+  padding: 0.5rem 0.9rem;
+  border-top: 1px solid var(--line);
+}
+
+.speed-key {
+  width: 14px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--moss-400);
+}
+
+.speed-key--caution {
+  background: var(--caution);
+}
+
+.speed-key--critical {
+  background: var(--critical);
+}
+
+.feature-key {
+  width: 8px;
+  height: 8px;
+  border-radius: 1px;
+  background: var(--brass);
+}
+
+/* ---------- Elevation + speed chart ---------- */
+
+.line-chart {
+  padding: 0.4rem 0.5rem 0;
+}
+
+.line-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.line-grid {
+  stroke: var(--line-faint);
+  stroke-width: 1;
+}
+
+.line-axis-label {
+  fill: var(--paper-faint);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.line-axis-title {
+  fill: var(--paper-mute);
+  font-family: var(--font-ui);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.line-elevation-fill {
+  fill: rgba(159, 179, 131, 0.1);
+}
+
+.line-elevation {
+  fill: none;
+  stroke: var(--moss-300);
+  stroke-width: 2;
+}
+
+.speed-step {
+  stroke-width: 2;
+  stroke-linecap: butt;
+}
+
+.speed-step--ok {
+  stroke: var(--moss-400);
+}
+
+.speed-step--caution {
+  stroke: var(--caution);
+}
+
+.speed-step--critical {
+  stroke: var(--critical);
+}
+
+.speed-ceiling {
+  stroke: var(--brass-soft);
+  stroke-width: 1.2;
+  stroke-dasharray: 6 5;
+}
+
+.line-feature {
+  fill: var(--brass);
+  stroke: var(--ink-900);
+  stroke-width: 1.2;
+}
+
+.line-feature-label {
+  fill: var(--paper-mute);
+  font-family: var(--font-ui);
+  font-size: 10px;
+  paint-order: stroke;
+  stroke: var(--ink-800);
+  stroke-width: 3px;
+}
+
+.chart-key {
+  width: 14px;
+  height: 3px;
+  background: var(--moss-300);
+}
+
+.chart-key--speed {
+  background: var(--moss-400);
+  height: 4px;
+}
+
+.chart-key--ceiling {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--brass-soft) 0 4px,
+    transparent 4px 7px
+  );
+}
+
+.chart-key--feature {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--brass);
+}
+
+/* ---------- Speed table ---------- */
+
+.line-table-wrap {
+  overflow-x: auto;
+}
+
+.line-table {
+  min-width: 860px;
+  font-size: 0.72rem;
+}
+
+.line-table th {
+  white-space: nowrap;
+}
+
+.line-table td {
+  vertical-align: top;
+}
+
+.line-table__sub {
+  display: block;
+  font-family: var(--font-ui);
+  font-size: 0.58rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--paper-faint);
+}
+
+.line-table small {
+  color: var(--paper-faint);
+  font-size: 0.58rem;
+}
+
+.line-row--critical td:first-child {
+  box-shadow: inset 2px 0 0 var(--critical);
+}
+
+.line-row--caution td:first-child {
+  box-shadow: inset 2px 0 0 var(--caution);
+}
+
+.line-row--ok td:first-child {
+  box-shadow: inset 2px 0 0 var(--moss-500);
+}
+
+/* ---------- Notes and method ---------- */
+
+.line-note-actions {
+  margin: 0.8rem 0 0.5rem;
+}
+
+.line-method {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.8rem;
+}
+
+.line-formula {
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--ink-850);
+  padding: 0.7rem 0.8rem;
+}
+
+.line-formula > span {
+  display: block;
+  font-family: var(--font-ui);
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--moss-300);
+}
+
+.line-formula code {
+  display: block;
+  margin: 0.35rem 0;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--paper);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.line-formula p {
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 0.71rem;
+  line-height: 1.5;
+  color: var(--paper-mute);
+}
+
+/* ---------- JourneyMap handoff ---------- */
+
+.line-journey p {
+  font-family: var(--font-ui);
+  font-size: 0.78rem;
+  line-height: 1.6;
+  color: var(--paper-mute);
+}
+
+.line-journey .callout {
+  margin: 0.8rem 0;
+}
+
+.line-journey-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.7rem;
+  margin: 0.8rem 0;
+}
+
+.line-location-preview {
+  margin-top: 0.8rem;
+}
+
+.line-location-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.line-location-list code {
+  display: block;
+  padding: 0.35rem 0.5rem;
+  border: 1px solid var(--line);
+  background: var(--ink-900);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--moss-100);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.line-source-note {
+  font-family: var(--font-ui);
+  font-size: 0.69rem;
+  line-height: 1.5;
+  color: var(--paper-faint);
+}
+
+.line-sources {
+  margin-top: 0.6rem;
+  border-top: 1px solid var(--line-faint);
+}
+
+.line-sources .source-list {
+  margin: 0.4rem 0 0;
+}
+
+.line-sources .source-list li {
+  padding: 0.4rem 0;
+  font-size: 0.72rem;
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 1180px) {
+  .line-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .line-section-list {
+    max-height: 420px;
+  }
+}
+
+@media (max-width: 860px) {
+  .line-top {
+    grid-template-columns: 1fr;
+  }
+
+  .line-glance {
+    grid-template-columns: 1fr;
+  }
+
+  .line-journey-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .line-options-grid {
+    grid-template-columns: 1fr;
+  }
+}

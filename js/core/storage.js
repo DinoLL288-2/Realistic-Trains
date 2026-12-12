@@ -7,7 +7,7 @@
  */
 
 const KEY = "permanent-way.v1";
-const VERSION = 1;
+const VERSION = 2;
 
 const DEFAULTS = {
   version: VERSION,
@@ -19,6 +19,7 @@ const DEFAULTS = {
   progress: {}, // lessonId -> { completed, visited, quiz: { answers, score, total }, updatedAt }
   designs: [], // saved design evaluations
   plannerDrafts: [], // saved planner routes
+  lineSurveys: [], // saved whole-line surveys
   calculatorInputs: {}, // toolId -> values
   updatedAt: null,
 };
@@ -51,18 +52,19 @@ const persistent = typeof window !== "undefined" && storageAvailable();
 function mergeDefaults(saved) {
   const base = clone(DEFAULTS);
   if (!saved || typeof saved !== "object") return base;
-  if (saved.version !== VERSION) {
-    // Future migrations go here. For now, keep known top-level keys and
-    // reset anything that does not fit the current schema.
-    return base;
-  }
+  const version = Number(saved.version) || 0;
+  // v1 is the original schema. v2 adds saved line surveys. Anything newer
+  // than this build falls back to defaults rather than being rewritten blindly.
+  if (version > VERSION || (version !== 1 && version !== VERSION)) return base;
   return {
     ...base,
     ...saved,
+    version: VERSION,
     settings: { ...base.settings, ...(saved.settings || {}) },
     progress: { ...(saved.progress || {}) },
     designs: Array.isArray(saved.designs) ? saved.designs : [],
     plannerDrafts: Array.isArray(saved.plannerDrafts) ? saved.plannerDrafts : [],
+    lineSurveys: Array.isArray(saved.lineSurveys) ? saved.lineSurveys : [],
     calculatorInputs: { ...(saved.calculatorInputs || {}) },
   };
 }
@@ -215,6 +217,33 @@ export function getPlannerDrafts() {
 export function deletePlannerDraft(id) {
   return update((state) => {
     state.plannerDrafts = state.plannerDrafts.filter((item) => item.id !== id);
+    return state;
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Saved line surveys                                                  */
+/* ------------------------------------------------------------------ */
+
+export function saveLineSurvey(survey) {
+  const id = survey.id || makeId("line");
+  const entry = { ...survey, id, savedAt: new Date().toISOString() };
+  update((state) => {
+    const index = state.lineSurveys.findIndex((item) => item.id === id);
+    if (index >= 0) state.lineSurveys[index] = entry;
+    else state.lineSurveys.unshift(entry);
+    return state;
+  });
+  return entry;
+}
+
+export function getLineSurveys() {
+  return load().lineSurveys;
+}
+
+export function deleteLineSurvey(id) {
+  return update((state) => {
+    state.lineSurveys = state.lineSurveys.filter((item) => item.id !== id);
     return state;
   });
 }

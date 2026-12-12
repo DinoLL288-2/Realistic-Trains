@@ -37,6 +37,7 @@ The key rule is the split between **core** and **pages**:
 | `minecraft.js` | Block-scale conversions and Create track/assembly checks (turn size, slope, S-curve, speed) |
 | `evaluate.js` | Design evaluator: takes route/train inputs, returns findings with severity, why, basis and action |
 | `planner-model.js` | Route sketch model: element list → segments/features/vertices → stats, SVG-ready geometry, issues, Markdown export |
+| `line-profile.js` | Whole-line survey: reuses planner geometry, adds curve, falling-grade braking and line-ceiling limits, a tractive-effort check, summaries and JourneyMap/CSV/Markdown exports |
 | `storage.js` | Versioned `localStorage` persistence and import/export/reset |
 
 ### Data
@@ -71,6 +72,8 @@ when needed, and one module script:
 - `evaluator.js` binds a design form to `evaluateDesign()`, renders findings, and saves designs.
 - `planner.js` owns a route draft, computes the plan model, renders list/map/profile/issues, and
   exports Markdown.
+- `line.js` owns a whole-line survey, reuses the planner model for alignment, renders the
+  speed-coloured map, combined elevation/speed chart, per-section limit table and saved lines.
 - `mods.js` renders verified mod facts.
 - `reference.js` renders glossary/formulas/values/locomotives/sources and manages local data.
 
@@ -80,7 +83,7 @@ All persisted data is stored as one JSON object:
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "settings": { "scaleMPerBlock": 2, "units": "metric", "showAdvanced": false },
   "progress": {
     "<lessonId>": {
@@ -92,6 +95,7 @@ All persisted data is stored as one JSON object:
   },
   "designs": [{ "id": "...", "name": "...", "values": {}, "savedAt": "..." }],
   "plannerDrafts": [{ "id": "...", "name": "...", "notes": "...", "options": {}, "elements": [], "savedAt": "..." }],
+  "lineSurveys": [{ "id": "...", "name": "...", "notes": "...", "options": {}, "sections": [], "savedAt": "..." }],
   "calculatorInputs": { "<toolId>": {} },
   "updatedAt": "..."
 }
@@ -125,6 +129,20 @@ Rules:
   being called illegal.
 - **Planner** geometry is sketch-grade (chained headings and sampled arcs). It is for layout
   decisions, not CAD or surveying.
+- **Line survey** reuses the planner geometry and adds three per-section limits: curvature
+  (`V = √((cant + deficiency) · R / 11.82)`), falling-grade braking (the highest speed from which
+  the train can stop in the stated distance) and the user's line ceiling. The lowest finite value
+  is the ruling limit and the governing factor is named. A separate starting check compares
+  grade + curve + rolling resistance with the locomotive's adhesion-limited tractive effort; if
+  the train cannot start, the section is marked unclimbable instead of being given a speed. The
+  model deliberately uses the falling direction on every section, so a bidirectional line is
+  treated conservatively. It does not model transitions, cant deficiency against a specific
+  vehicle, steam power curves, signal overlaps or timetables, and its numbers are not Create
+  speed settings.
+- **JourneyMap handoff** uses only verified formats: the chat location
+  `[name:text, x:#, y:#, z:#]` and a CSV for manual waypoint entry. The webmap is a client-side
+  addon served locally (default `http://localhost:8080/`); it has no documented public
+  push/overlay HTTP API for a static GitHub Pages site, so the survey does not claim a live sync.
 
 ## Extending the site
 

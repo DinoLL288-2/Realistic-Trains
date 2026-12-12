@@ -56,6 +56,24 @@ import {
 import { evaluateDesign, DEFAULT_DESIGN, countFindings } from "../js/core/evaluate.js";
 
 import {
+  LINE_OPTIONS,
+  computeLineSurvey,
+  createDemoLine,
+  normaliseLine,
+  speedLimitForSegment,
+  maxSpeedForBrakingDistance,
+  lineToJourneyMapLocations,
+  lineToCsv,
+  lineToMarkdown,
+} from "../js/core/line-profile.js";
+
+import {
+  saveLineSurvey,
+  getLineSurveys,
+  deleteLineSurvey,
+} from "../js/core/storage.js";
+
+import {
   normalizeDeg,
   normalizeSignedDeg,
   bearingDeg,
@@ -416,4 +434,164 @@ test("bend: rescaling the chord rescales the radius", () => {
   const fit = fitBend({ startX: 0, startZ: 0, endX: next.x, endZ: next.z, headingDeg: 90 });
   assert.ok(Math.abs(fit.radiusBlocks - 80) < 1e-9);
   assert.ok(Math.abs(fit.angleDeg - 90) < 1e-9);
+});
+
+/* ------------------------------------------------------------------ */
+/* Line survey                                                         */
+/* ------------------------------------------------------------------ */
+
+test("line: normalisation rejects bad sections and fills defaults", () => {
+  const raw = {
+    name: "Test line",
+    sections: [
+      { type: "not-a-type", lengthM: 10 },
+      { type: "straight", lengthM: 125, gradePct: 1.5 },
+      { type: "curve", radiusM: 180, angleDeg: 40, direction: "left" },
+    ],
+    options: { scaleMPerBlock: 3, cantMm: 80 },
+  };
+  const line = normaliseLine(raw);
+  assert.equal(line.name, "Test line");
+  assert.equal(line.sections.length, 2);
+  assert.equal(line.options.scaleMPerBlock, 3);
+  assert.equal(line.options.cantMm, 80);
+  assert.equal(line.options.cantDeficiencyMm, LINE_OPTIONS.cantDeficiencyMm);
+  assert.equal(line.sections[0].lengthM, 125);
+  assert.equal(line.sections[1].direction, "left");
+
+  const empty = normaliseLine(null);
+  assert.ok(empty.sections.length > 0);
+  assert.equal(empty.options.cantMm, LINE_OPTIONS.cantMm);
+});
+
+test("line: the demo survey has one speed row per track section", () => {
+  const survey = computeLineSurvey(createDemoLine());
+  assert.ok(survey.segments.length > 0);
+  assert.equal(survey.profile.length, survey.segments.length);
+  assert.ok(survey.stats.totalLengthM > 0);
+  assert.ok(survey.summary.minLimitKmh > 0);
+
+  survey.profile.forEach((item) => {
+    const candidates = [item.curveLimitKmh, item.brakeLimitKmh, item.lineCeilingKmh].filter((value) =>
+      Number.isFinite(value)
+    );
+    const expected = item.powerOk && candidates.length ? Math.min(...candidates) : 0;
+    assert.ok(Math.abs(item.limitKmh - expected) < 1e-9);
+    assert.ok(item.governingLabel);
+  });
+});
+
+test("line: a curve's speed limit follows the cant formula", () => {
+  const survey = computeLineSurvey({
+    name: "Curve only",
+    sections: [
+      { type: "curve", name: "Test curve", radiusM: 300, angleDeg: 30, direction: "left", gradePct: 0 },
+    ],
+    options: {
+      ...LINE_OPTIONS,
+      cantMm: 60,
+      cantDeficiencyMm: 75,
+      speedKmh: 200,
+      brakingDistanceM: 5000,
+      trainMassT: 100,
+    },
+  });
+  const row = survey.profile[0];
+  const expected = permissibleSpeedKmh(300, 60, 75);
+  assert.ok(Math.abs(row.curveLimitKmh - expected) < 1e-6);
+  assert.equal(row.governing, "curve");
+  assert.ok(Math.abs(row.limitKmh - expected) < 1e-6);
+});
+
+test("line: gradients reduce the braking limit conservatively", () => {
+  const build = (gradePct) =>
+    computeLineSurvey({
+      name: "Gradient",
+      sections: [{ type: "straight", name: "Test straight", lengthM: 2000, gradePct }],
+      options: {
+        ...LINE_OPTIONS,
+        speedKmh: 200,
+        brakingDistanceM: 400,
+        trainMassT: 100,
+        cantMm: 0,
+      },
+    }).profile[0];
+  const falling = build(-2);
+  const rising = build(2);
+  const level = build(0);
+  // The survey deliberately takes the falling direction for every section,
+  // so an ascending grade is treated as if it could be run downhill.
+  assert.ok(Math.abs(falling.brakeLimitKmh - rising.brakeLimitKmh) < 1e-9);
+  assert.ok(falling.brakeLimitKmh < level.brakeLimitKmh);
+  assert.equal(falling.governing, "grade");
+});
+
+test("line: a train too heavy for the grade is marked unclimbable", () => {
+  const survey = computeLineSurvey({
+    name: "Heavy",
+    sections: [{ type: "straight", name: "Steep bank", lengthM: 500, gradePct: 2.5 }],
+    options: {
+      ...LINE_OPTIONS,
+      trainMassT: 8000,
+      speedKmh: 100,
+      brakingDistanceM: 2000,
+    },
+  });
+  const row = survey.profile[0];
+  assert.equal(row.powerOk, false);
+  assert.equal(row.limitKmh, 0);
+  assert.equal(row.governing, "power");
+  assert.equal(survey.summary.unclimbable, 1);
+  assert.ok(survey.issues.some((issue) => issue.id === "line-speed-power"));
+});
+
+test("line: JourneyMap, CSV and Markdown exports use the verified shape", () => {
+  const survey = computeLineSurvey({
+    name: "Export line",
+    sections: [
+      { type: "station", name: "Start, Halt", platformM: 80, coachCount: 2 },
+      { type: "straight", name: "Straight", lengthM: 500, gradePct: 0.5 },
+      { type: "junction", name: "Branch junction", branchAngleDeg: 25 },
+      { type: "curve", name: "Bend", radiusM: 250, angleDeg: 30, direction: "right" },
+    ],
+    options: { ...LINE_OPTIONS, originXBlocks: 100, datumYBlocks: 70, originZBlocks: -40 },
+  });
+
+  const locations = lineToJourneyMapLocations(null, survey);
+  assert.ok(locations.length > 0);
+  locations.forEach((location) => {
+    assert.match(location, /^\[name:[^,\]]+, x:-?\d+, y:-?\d+, z:-?\d+\]$/);
+  });
+  // Commas in names are removed so the location stays parseable.
+  assert.ok(locations.some((location) => location.includes("Start Halt")));
+
+  const csv = lineToCsv(null, survey);
+  assert.equal(csv.split("\n")[0], '"name","type","chainage_m","x_block","y_block","z_block","ruling_limit_kmh"');
+
+  const markdown = lineToMarkdown(null, survey);
+  assert.match(markdown, /^# Export line/m);
+  assert.match(markdown, /## JourneyMap handoff/);
+  assert.match(markdown, /## Sections/);
+});
+
+test("line: saved surveys persist and can be removed", () => {
+  const name = `Test survey ${Date.now()}`;
+  const entry = saveLineSurvey({
+    name,
+    notes: "",
+    options: { ...LINE_OPTIONS },
+    sections: [{ type: "straight", name: "One", lengthM: 100, gradePct: 0 }],
+  });
+  assert.ok(entry.id);
+  assert.ok(getLineSurveys().some((item) => item.id === entry.id));
+
+  deleteLineSurvey(entry.id);
+  assert.equal(getLineSurveys().some((item) => item.id === entry.id), false);
+});
+
+test("line: braking search is monotonic in available distance", () => {
+  const short = maxSpeedForBrakingDistance(200, 75, 0);
+  const long = maxSpeedForBrakingDistance(1200, 75, 0);
+  assert.ok(short < long);
+  assert.ok(short > 0 && Number.isFinite(short));
 });

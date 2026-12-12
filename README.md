@@ -18,12 +18,13 @@ and not a game client.
 | `calculators.html` | Six calculators: curves and cant, bend studio, gradient and power, braking and signals, scale and Create limits, locomotive comparison |
 | `evaluator.html` | Route-and-train design check with explainable findings and saved designs |
 | `planner.html` | Route sketch with stations, loops, junctions, sidings, signals, turntables, gradient profile and issue list |
+| `line.html` | Whole-line survey: map, elevation profile, theoretical speed limits from curvature and gradient, saved lines and JourneyMap handoff |
 | `mods.html` | Verified Create and Loconautics capabilities, version snapshot, build order and limitations |
 | `reference.html` | Glossary search, formula sheet, standard values, locomotive data, full source list and local data control |
 | `404.html` | Static fallback page |
 
-All tools work without a backend. Lesson progress, calculator inputs, saved designs, planner drafts
-and settings live in `localStorage` under a versioned key.
+All tools work without a backend. Lesson progress, calculator inputs, saved designs, planner drafts,
+line surveys and settings live in `localStorage` under a versioned key.
 
 ---
 
@@ -69,8 +70,10 @@ npm test
 ```
 
 The suite covers unit conversions, cant and curve geometry, bend fitting, grade and braking
-formulas, tractive effort against published figures, Create constraints, the evaluator and the
-planner model. It does not test the DOM; the pages are smoke-tested in a browser.
+formulas, tractive effort against published figures, Create constraints, the evaluator, the
+planner model and the line survey (profile limits, gradient braking, tractive-effort checks,
+exports and saved-survey persistence). It does not test the DOM; the pages are smoke-tested in a
+browser.
 
 ---
 
@@ -96,7 +99,7 @@ See [docs/deployment.md](docs/deployment.md) for a pre-publish checklist.
 ```text
 .
 ├── index.html, handbook.html, calculators.html, evaluator.html,
-│   planner.html, mods.html, reference.html, 404.html
+│   planner.html, line.html, mods.html, reference.html, 404.html
 ├── css/
 │   ├── tokens.css        design tokens
 │   ├── base.css          reset, shell, navigation, typography
@@ -104,7 +107,8 @@ See [docs/deployment.md](docs/deployment.md) for a pre-publish checklist.
 │   ├── home.css          home page
 │   ├── handbook.css      lesson pages
 │   ├── tools.css         calculators, evaluator, mods, reference
-│   └── planner.css       route planner
+│   ├── planner.css       route planner
+│   └── line.css          whole-line survey
 ├── js/
 │   ├── core/             calculations and state (no DOM)
 │   │   ├── units.js
@@ -113,6 +117,7 @@ See [docs/deployment.md](docs/deployment.md) for a pre-publish checklist.
 │   │   ├── minecraft.js
 │   │   ├── evaluate.js
 │   │   ├── planner-model.js
+│   │   ├── line-profile.js
 │   │   └── storage.js
 │   ├── data/             authored content and verified facts
 │   │   ├── lessons.js
@@ -146,11 +151,12 @@ Nothing is sent to a server. The site stores one JSON object in `localStorage`:
 
 ```text
 key:     permanent-way.v1
-version: 1
-shape:   { settings, progress, designs, plannerDrafts, calculatorInputs, updatedAt }
+version: 2
+shape:   { settings, progress, designs, plannerDrafts, lineSurveys, calculatorInputs, updatedAt }
 ```
 
-- Unknown or older schemas fall back to defaults instead of throwing.
+- Unknown or older schemas are normalised instead of throwing. The v1 schema is migrated in place
+  and gains an empty `lineSurveys` list.
 - The **Reference → Your data** section can export everything to JSON, import a backup, or reset
   the browser.
 - Clearing site data removes progress and saved work. Export first if it matters.
@@ -165,7 +171,7 @@ The mod ecosystem moves. Before changing a claim:
 
 1. Check the current Create source or the Loconautics documentation for the exact version.
 2. Update `js/data/mods.js` and, if a new source is needed, `js/data/references.js`.
-3. Re-run `npm test` and smoke-test the mods, calculator and planner pages.
+3. Re-run `npm test` and smoke-test the mods, calculator, planner and line-survey pages.
 4. Record the new version and date in the reference page.
 
 The project deliberately leaves unverified mechanics out. Adding a plausible-sounding but

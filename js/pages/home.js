@@ -140,6 +140,12 @@ app.innerHTML = `
           <p>Chain straights and curves, place stations, loops, junctions and signals, then read the gradient profile and the problem list.</p>
           <span class="card__meta">SVG plan · Markdown export</span>
         </a>
+        <a class="card tool-card" href="line.html">
+          <span class="card__kicker">Line survey</span>
+          <h3>Map the whole line, then read its limits</h3>
+          <p>Plot the entire alignment with elevation and derive a theoretical speed limit from curvature, falling-grade braking and a chosen line ceiling. The survey grows with the branch.</p>
+          <span class="card__meta">Elevation profile · speed profile · JourneyMap handoff</span>
+        </a>
         <a class="card tool-card" href="reference.html">
           <span class="card__kicker">Reference</span>
           <h3>Glossary, formulas and sources</h3>

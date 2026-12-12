@@ -332,6 +332,36 @@ export const REFERENCES = [
       "Version 0.1.4BETA for 1.21.1 NeoForge, published 26 November 2026; requires Create Aeronautics 1.3.3, Create 6.0.10 and Sable 2.0.6.",
     tags: ["minecraft"],
   },
+  {
+    id: "ref-journeymap-webmap",
+    title: "JourneyMap Webmap — basic usage",
+    publisher: "TeamJM",
+    url: "https://teamjm.github.io/journeymap-docs/latest/webmap/basic-usage/",
+    accessed: "2026-12-11",
+    note:
+      "Verified that the webmap is a separate addon, client-side only, served locally at http://localhost:8080/ by default, with a configurable port and fallback when the port is busy. Used to scope the handoff honestly: a static page cannot treat it as a public overlay endpoint.",
+    tags: ["minecraft", "mapping"],
+  },
+  {
+    id: "ref-journeymap-waypoints",
+    title: "JourneyMap — Waypoints",
+    publisher: "TeamJM",
+    url: "https://teamjm.github.io/journeymap-docs/latest/client/waypoints/",
+    accessed: "2026-12-11",
+    note:
+      "Verified the Waypoint Manager import/export behaviour, the drop-in .dat merge, and the clickable chat location format [name:text, x:#, z:#, y:#]. The line survey exports that format and a CSV; it does not claim to write JourneyMap's .dat files.",
+    tags: ["minecraft", "mapping"],
+  },
+  {
+    id: "ref-journeymap-api",
+    title: "JourneyMap API and webmap source",
+    publisher: "TeamJM, GitHub",
+    url: "https://github.com/TeamJM/journeymap-api",
+    accessed: "2026-12-11",
+    note:
+      "Verified that JourneyMap's documented extension points are a Java mod API (waypoints and overlays) and that the webmap addon exposes local read routes for its own client. No public remote HTTP overlay-push API for a static website was found; the webmap is not an integration promise.",
+    tags: ["minecraft", "mapping", "primary-source"],
+  },
 ];
 
 export const REFERENCES_BY_ID = Object.fromEntries(REFERENCES.map((ref) => [ref.id, ref]));
@@ -374,6 +404,14 @@ export const REFERENCE_GROUPS = [
       "ref-create-aeronautics",
       "ref-loconautics",
       "ref-loconautics-modrinth",
+    ],
+  },
+  {
+    title: "Mapping and JourneyMap",
+    ids: [
+      "ref-journeymap-webmap",
+      "ref-journeymap-waypoints",
+      "ref-journeymap-api",
     ],
   },
 ];
