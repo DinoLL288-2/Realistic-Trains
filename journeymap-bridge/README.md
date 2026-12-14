@@ -18,7 +18,9 @@ there is no map to draw on.
 ## Use
 
 1. In the line survey, set the world origin, datum Y, dimension and overlay width.
-2. Press **Download overlay JSON**.
+2. Press **Download line.json**. The site validates the file against the same rules as
+   `LineDocument` before it lets you download it, so an invalid alignment cannot silently
+   produce a broken export.
 3. Save it as `.minecraft/config/permanent-way/line.json` (or use `/pwline load <file>`).
 4. Run one of:
 

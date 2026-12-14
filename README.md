@@ -95,7 +95,8 @@ the whole-line survey and registers the line ribbon and station/junction markers
 The handoff is a file, not a live connection:
 
 1. In `line.html`, set the world origin, datum Y, dimension and overlay width, then press
-   **Download overlay JSON**.
+   **Download line.json**. The page checks the file against the mod's own validation rules
+   first and refuses to download one the mod would reject, listing what to fix.
 2. Put the file at `.minecraft/config/permanent-way/line.json`.
 3. In game, run `/pwline reload`. `/pwline status` reports the loaded line and `/pwline clear`
    removes it.

@@ -445,6 +445,19 @@
   margin: 0.5rem 0 0;
 }
 
+.line-bridge-errors {
+  margin: 0.35rem 0 0;
+  padding-left: 1.1rem;
+  font-family: var(--font-ui);
+  font-size: 0.72rem;
+  line-height: 1.55;
+  color: var(--paper-faint);
+}
+
+.line-bridge-errors li + li {
+  margin-top: 0.15rem;
+}
+
 .line-sources {
   margin-top: 0.6rem;
   border-top: 1px solid var(--line-faint);

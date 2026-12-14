@@ -18,6 +18,7 @@ import {
   lineToMarkdown,
   lineToJourneyMapLocations,
   lineToJourneyMapOverlay,
+  validatePermanentWayDocument,
   lineToCsv,
 } from "../core/line-profile.js";
 import {
@@ -424,19 +425,25 @@ app.innerHTML = `
             </p>
 
             <div class="line-overlay-block">
-              <h3>Bridge mod overlay</h3>
+              <h3>Export for Permanent Way Bridge</h3>
               <p>
-                Download the overlay JSON, place it at
+                Download <code>line.json</code> and place it at
                 <code>config/permanent-way/line.json</code> in the instance, then run
-                <code>/pwline reload</code>. The client mod registers the line as a JourneyMap
+                <code>/pwline reload</code>. The bridge mod registers the line as a JourneyMap
                 polygon, so it appears in the fullscreen map, minimap and local webmap. Reload it
-                whenever the survey changes.
+                whenever the survey changes. The file is checked against the mod's own rules
+                before it can be downloaded, so a broken export cannot slip through.
+              </p>
+              <p>
+                JourneyMap polygons are flat in XZ at one datum Y, so the ribbon carries the
+                alignment's X and Z and the datum Y, and each station or junction keeps its name
+                as a labelled marker. Per-point elevations stay in the CSV export.
               </p>
               <div class="plan-actions">
-                <button class="btn btn--primary btn--sm" type="button" id="downloadOverlay">Download overlay JSON</button>
+                <button class="btn btn--primary btn--sm" type="button" id="downloadBridge">Download line.json</button>
                 <a class="btn btn--sm" href="mods.html#journeymap-bridge">Bridge mod notes</a>
               </div>
-              <p class="hint" id="overlayInfo"></p>
+              <div id="bridgeInfo"></div>
             </div>
 
             <div class="line-sources">${sourcesHTML([
@@ -1019,17 +1026,25 @@ function renderJourney() {
     : `<p class="hint">Add a station or junction marker to export named locations.</p>`;
 
   const overlay = lineToJourneyMapOverlay(line, model);
+  const errors = validatePermanentWayDocument(overlay);
   const ribbon = overlay.overlays.find((item) => item.kind === "line");
   const markers = overlay.overlays.length - (ribbon ? 1 : 0);
-  const dimensionValid = /^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(overlay.dimension);
-  qs("#downloadOverlay").disabled = !overlay.overlays.length || !dimensionValid;
-  qs("#overlayInfo").textContent = !dimensionValid
-    ? `"${overlay.dimension}" is not a namespaced dimension id. Use e.g. minecraft:overworld.`
-    : ribbon
-      ? `${overlay.dimension} · ${ribbon.points.length} ribbon points · ${markers} marker${
-          markers === 1 ? "" : "s"
-        } · datum Y ${overlay.datumY}`
-      : "Add a straight or curve before exporting an overlay.";
+  qs("#downloadBridge").disabled = errors.length > 0;
+  const info = qs("#bridgeInfo");
+  if (!overlay.overlays.length) {
+    info.innerHTML = `<p class="hint">Add a straight or curve before exporting an overlay.</p>`;
+  } else if (errors.length) {
+    info.innerHTML = `<p class="hint">This line cannot be exported yet — the bridge mod would reject it:</p>
+      <ul class="line-bridge-errors">${errors
+        .map((message) => `<li>${escapeHtml(message)}</li>`)
+        .join("")}</ul>`;
+  } else {
+    info.innerHTML = `<p class="hint">${escapeHtml(overlay.dimension)} · ${
+      ribbon ? `${ribbon.points.length} ribbon points` : "markers only"
+    } · ${markers} marker${markers === 1 ? "" : "s"} · datum Y ${overlay.datumY} · ${
+      overlay.scaleMPerBlock
+    } m/block — ready for the bridge mod.</p>`;
+  }
 }
 
 function renderSaved() {
@@ -1351,19 +1366,15 @@ qs("#downloadCsv").addEventListener("click", () => {
   toast("JourneyMap CSV downloaded.");
 });
 
-qs("#downloadOverlay").addEventListener("click", () => {
+qs("#downloadBridge").addEventListener("click", () => {
   const overlay = lineToJourneyMapOverlay(line, model);
-  if (!overlay.overlays.length) {
-    toast("Add a straight or curve before exporting an overlay.", "error");
+  const errors = validatePermanentWayDocument(overlay);
+  if (errors.length) {
+    toast(`Cannot export for the bridge mod: ${errors[0]}`, "error");
     return;
   }
-  if (!/^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(overlay.dimension)) {
-    toast("Use a namespaced dimension id such as minecraft:overworld.", "error");
-    return;
-  }
-  const slug = slugify(line.name) || "line-survey";
-  download(`${slug}-journeymap-line.json`, JSON.stringify(overlay, null, 2), "application/json");
-  toast("JourneyMap overlay JSON downloaded.");
+  download("line.json", JSON.stringify(overlay, null, 2), "application/json");
+  toast("line.json downloaded — place it at config/permanent-way/line.json.");
 });
 
 function slugify(value) {

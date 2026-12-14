@@ -64,6 +64,7 @@ import {
   maxSpeedForBrakingDistance,
   lineToJourneyMapLocations,
   lineToJourneyMapOverlay,
+  validatePermanentWayDocument,
   lineToCsv,
   lineToMarkdown,
 } from "../js/core/line-profile.js";
@@ -666,6 +667,116 @@ test("line: JourneyMap overlay export is a counter-clockwise ribbon with markers
     options: { ...LINE_OPTIONS, dimensionId: "   " },
   });
   assert.equal(fallback.dimension, "minecraft:overworld");
+});
+
+test("line: Permanent Way export validates against the bridge mod's rules", () => {
+  // The demo line, exactly as downloaded (serialised and parsed back, the
+  // way the mod reads it), must pass the mod's own validation.
+  const demo = lineToJourneyMapOverlay(createDemoLine());
+  assert.deepEqual(validatePermanentWayDocument(JSON.parse(JSON.stringify(demo))), []);
+
+  const straight = (overrides = {}, name = "Probe") => ({
+    name,
+    sections: [{ type: "straight", name: "Main", lengthM: 400, gradePct: 0 }],
+    options: { ...LINE_OPTIONS, ...overrides },
+  });
+  const errorsFor = (line) => validatePermanentWayDocument(lineToJourneyMapOverlay(line));
+  const has = (errors, fragment) =>
+    errors.some((message) => message.toLowerCase().includes(fragment.toLowerCase()));
+
+  // Each of these used to download a file the mod would reject in game.
+  assert.ok(has(errorsFor(straight({ datumYBlocks: 5000 })), "datum Y"));
+  assert.ok(has(errorsFor(straight({ datumYBlocks: -3000 })), "datum Y"));
+  assert.ok(has(errorsFor(straight({ scaleMPerBlock: 2000 })), "scaleMPerBlock"));
+  assert.ok(has(errorsFor(straight({ originXBlocks: 40000000 })), "world border"));
+  assert.ok(has(errorsFor(straight({}, "x".repeat(200))), "longer than 160"));
+  assert.ok(has(errorsFor(straight({ dimensionId: "overworld" })), "dimension"));
+  assert.ok(has(errorsFor({ name: "Empty", sections: [], options: { ...LINE_OPTIONS } }), "no overlays"));
+  assert.ok(
+    has(
+      errorsFor({
+        name: "Many",
+        sections: [
+          { type: "straight", name: "Main", lengthM: 400, gradePct: 0 },
+          ...Array.from({ length: 300 }, (_, index) => ({
+            type: "station",
+            name: `Station ${index}`,
+            platformM: 80,
+            coachCount: 2,
+          })),
+        ],
+        options: { ...LINE_OPTIONS },
+      }),
+      "more than 256 overlays"
+    )
+  );
+  assert.ok(
+    has(
+      errorsFor({
+        name: "Long label",
+        sections: [
+          { type: "straight", name: "Main", lengthM: 400, gradePct: 0 },
+          { type: "station", name: "y".repeat(200), platformM: 80, coachCount: 2 },
+        ],
+        options: { ...LINE_OPTIONS },
+      }),
+      "label longer than 160"
+    )
+  );
+
+  // The validator itself mirrors LineDocument.validate(): same fragments
+  // the Java tests assert on.
+  const base = {
+    format: "permanent-way-line",
+    version: 1,
+    dimension: "minecraft:overworld",
+    overlays: [
+      {
+        label: "Line",
+        kind: "line",
+        points: [[0, 4], [20, 4], [20, 0], [0, 0]],
+        strokeColor: "#9fb383",
+        fillColor: "#9fb383",
+        labelColor: "#e9e5d8",
+        strokeOpacity: 0.9,
+        fillOpacity: 0.18,
+        strokeWidth: 2,
+      },
+    ],
+  };
+  assert.deepEqual(validatePermanentWayDocument(base), []);
+  assert.ok(has(validatePermanentWayDocument({ ...base, format: "something-else" }), "format"));
+  assert.ok(has(validatePermanentWayDocument({ ...base, version: 2 }), "version"));
+  assert.ok(
+    has(
+      validatePermanentWayDocument({
+        ...base,
+        overlays: [{ ...base.overlays[0], points: [[0, 4], [20, 4]] }],
+      }),
+      "at least three points"
+    )
+  );
+  assert.ok(
+    has(
+      validatePermanentWayDocument({
+        ...base,
+        overlays: [{ ...base.overlays[0], points: [[0, 0], [10, 0], [20, 0], [30, 0]] }],
+      }),
+      "no area"
+    )
+  );
+  assert.ok(
+    has(
+      validatePermanentWayDocument({
+        ...base,
+        overlays: [{ ...base.overlays[0], strokeColor: "green" }],
+      }),
+      "strokeColor"
+    )
+  );
+  assert.ok(
+    has(validatePermanentWayDocument({ ...base, dimension: "overworld" }), "dimension")
+  );
 });
 
 test("line: saved surveys persist and can be removed", () => {

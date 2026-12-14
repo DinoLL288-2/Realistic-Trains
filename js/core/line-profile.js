@@ -644,6 +644,167 @@ export function lineToJourneyMapOverlay(raw, precomputed = null) {
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* Permanent Way Bridge validation                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The exact limits enforced by the bridge mod before it draws anything
+ * (`journeymap-bridge/src/main/java/dev/permanentway/bridge/overlay/LineDocument.java`).
+ * This is a line-for-line mirror of `LineDocument.validate()`, including the
+ * messages, so a file this page calls valid is a file `/pwline reload`
+ * accepts, and a file it rejects fails here first with the same reason.
+ *
+ * What the schema can and cannot carry, so nothing is silently lost:
+ * - Every sampled centreline point, in survey order, shapes the ribbon
+ *   (`lineToJourneyMapOverlay` offsets them in order); the ribbon ring is
+ *   the centreline, not a separate list of points.
+ * - X and Z are the polygon coordinates. Y exists only once, as the
+ *   document-level `datumY`: JourneyMap polygons are flat in XZ, so a
+ *   per-point elevation cannot be expressed in this file. The CSV export
+ *   is the per-point record — it carries `y_block` for every survey point.
+ * - Names and identifiers survive as overlay labels (`kind` is the feature
+ *   type: station, loop, junction, siding, signal, turntable). Section
+ *   metadata such as speed limits and grades has no field in the schema,
+ *   so it is not invented here — unknown fields would be ignored by the
+ *   mod, which would be worse than omitting them.
+ */
+export const PERMANENT_WAY_FORMAT = "permanent-way-line";
+export const PERMANENT_WAY_VERSION = 1;
+const PERMANENT_WAY_MAX_OVERLAYS = 256;
+const PERMANENT_WAY_MAX_POINTS = 50000;
+const PERMANENT_WAY_WORLD_LIMIT = 30000000;
+const PERMANENT_WAY_DIMENSION = /^[a-z0-9_.-]+:[a-z0-9_./-]+$/;
+const PERMANENT_WAY_COLOUR = /^#[0-9a-fA-F]{6}$/;
+
+/**
+ * Validate a Permanent Way Bridge document. Returns a list of problems,
+ * each worded like the mod's own error; an empty list means the mod will
+ * accept the file. Accepts a document object, not JSON text.
+ */
+export function validatePermanentWayDocument(document) {
+  const errors = [];
+  const error = (message) => errors.push(`Overlay file: ${message}`);
+  if (!document || typeof document !== "object") {
+    error("the overlay file contains no document.");
+    return errors;
+  }
+
+  if (document.format !== PERMANENT_WAY_FORMAT) {
+    error(
+      `expected format "${PERMANENT_WAY_FORMAT}", found ${
+        document.format == null ? "nothing" : `"${document.format}"`
+      }.`
+    );
+  }
+  if (document.version !== PERMANENT_WAY_VERSION) {
+    error(`expected version ${PERMANENT_WAY_VERSION}, found ${document.version}.`);
+  }
+  if (document.name != null && document.name.length > 160) {
+    error("the line name is longer than 160 characters.");
+  }
+  const dimension =
+    document.dimension == null || String(document.dimension).trim() === ""
+      ? "minecraft:overworld"
+      : String(document.dimension).trim();
+  if (!PERMANENT_WAY_DIMENSION.test(dimension)) {
+    error(`dimension "${dimension}" is not a valid namespaced id.`);
+  }
+  if (
+    document.datumY != null &&
+    (document.datumY < -2048 || document.datumY > 2048)
+  ) {
+    error(`datum Y ${document.datumY} is outside the supported -2048..2048 range.`);
+  }
+  if (
+    document.scaleMPerBlock != null &&
+    (!Number.isFinite(document.scaleMPerBlock) ||
+      document.scaleMPerBlock <= 0 ||
+      document.scaleMPerBlock > 1000)
+  ) {
+    error("scaleMPerBlock must be a finite number between 0 and 1000.");
+  }
+  if (
+    document.origin != null &&
+    (!Number.isFinite(document.origin.x) || !Number.isFinite(document.origin.z))
+  ) {
+    error("the origin coordinates must be finite numbers.");
+  }
+  if (!Array.isArray(document.overlays) || document.overlays.length === 0) {
+    error("there are no overlays to draw.");
+    return errors;
+  }
+  if (document.overlays.length > PERMANENT_WAY_MAX_OVERLAYS) {
+    error(`there are more than ${PERMANENT_WAY_MAX_OVERLAYS} overlays.`);
+  }
+
+  let totalPoints = 0;
+  document.overlays.forEach((overlay, index) => {
+    const where = `overlay ${index + 1}`;
+    if (!overlay || typeof overlay !== "object") {
+      error(`${where} is null.`);
+      return;
+    }
+    if (overlay.label != null && overlay.label.length > 160) {
+      error(`${where} has a label longer than 160 characters.`);
+    }
+    if (overlay.kind != null && overlay.kind.length > 32) {
+      error(`${where} has a kind longer than 32 characters.`);
+    }
+    // The mod fills in its defaults for a missing colour, opacity or width,
+    // so only a value that is actually present is checked.
+    for (const field of ["strokeColor", "fillColor", "labelColor"]) {
+      const value = overlay[field] ?? "#9fb383";
+      if (!PERMANENT_WAY_COLOUR.test(value)) {
+        error(`${where} has an invalid ${field} (expected #rrggbb).`);
+      }
+    }
+    const strokeOpacity = overlay.strokeOpacity ?? 0.9;
+    if (strokeOpacity < 0 || strokeOpacity > 1) {
+      error(`${where} has strokeOpacity outside 0..1.`);
+    }
+    const fillOpacity = overlay.fillOpacity ?? 0.25;
+    if (fillOpacity < 0 || fillOpacity > 1) {
+      error(`${where} has fillOpacity outside 0..1.`);
+    }
+    const strokeWidth = overlay.strokeWidth ?? 2;
+    if (strokeWidth < 0.25 || strokeWidth > 8) {
+      error(`${where} has strokeWidth outside 0.25..8.`);
+    }
+    if (!Array.isArray(overlay.points) || overlay.points.length < 3) {
+      error(`${where} needs at least three points.`);
+      return;
+    }
+    totalPoints += overlay.points.length;
+    if (totalPoints > PERMANENT_WAY_MAX_POINTS) {
+      error(`the document has more than ${PERMANENT_WAY_MAX_POINTS} points.`);
+    }
+    let pointsValid = true;
+    overlay.points.forEach((point, pointIndex) => {
+      if (!Array.isArray(point) || point.length !== 2) {
+        error(`${where} point ${pointIndex + 1} must be [x, z].`);
+        pointsValid = false;
+        return;
+      }
+      if (!Number.isFinite(point[0]) || !Number.isFinite(point[1])) {
+        error(`${where} point ${pointIndex + 1} is not finite.`);
+        pointsValid = false;
+        return;
+      }
+      if (
+        Math.abs(point[0]) > PERMANENT_WAY_WORLD_LIMIT ||
+        Math.abs(point[1]) > PERMANENT_WAY_WORLD_LIMIT
+      ) {
+        error(`${where} point ${pointIndex + 1} is outside the world border.`);
+      }
+    });
+    if (pointsValid && Math.abs(signedRingArea(overlay.points)) < 1e-6) {
+      error(`${where} encloses no area. A ribbon needs width.`);
+    }
+  });
+  return errors;
+}
+
 /** CSV for spreadsheets or a manual JourneyMap waypoint entry pass. */
 export function lineToCsv(raw, precomputed = null) {
   const line = precomputed?.line || normaliseLine(raw);

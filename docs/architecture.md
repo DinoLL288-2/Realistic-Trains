@@ -37,7 +37,7 @@ The key rule is the split between **core** and **pages**:
 | `minecraft.js` | Block-scale conversions and Create track/assembly checks (turn size, slope, S-curve, speed) |
 | `evaluate.js` | Design evaluator: takes route/train inputs, returns findings with severity, why, basis and action |
 | `planner-model.js` | Route sketch model: element list → segments/features/vertices → stats, SVG-ready geometry, issues, Markdown export |
-| `line-profile.js` | Whole-line survey: reuses planner geometry, adds curve, falling-grade braking and line-ceiling limits, a tractive-effort check, summaries, JourneyMap location/CSV/Markdown exports and the bridge-mod overlay JSON |
+| `line-profile.js` | Whole-line survey: reuses planner geometry, adds curve, falling-grade braking and line-ceiling limits, a tractive-effort check, summaries, JourneyMap location/CSV/Markdown exports and the bridge-mod overlay JSON, validated against the mod's rules before download |
 | `storage.js` | Versioned `localStorage` persistence and import/export/reset |
 
 ### Data
@@ -150,7 +150,12 @@ Rules:
   Station and junction markers are small labelled squares. Every polygon is flat in XZ at the
   chosen datum Y, because JourneyMap polygons have no elevation surface. The export carries the
   line name, dimension, origin, scale and colours; the mod validates format/version, point count,
-  coordinate range, colours, opacities and ring area before drawing.
+  coordinate range, colours, opacities and ring area before drawing. The site runs the same
+  checks first (`validatePermanentWayDocument` in `line-profile.js` mirrors
+  `LineDocument.validate()` in the mod) and downloads the file as `line.json`, so it can be
+  placed straight into `config/permanent-way/`; an invalid alignment lists its problems
+  instead of downloading. Per-point elevations have no field in the mod's schema, so they stay
+  in the CSV export rather than being invented as fields the mod would ignore.
 - **Bridge mod boundary.** The mod is client-only and compiled against the JourneyMap API as a
   `compileOnly` dependency. Only `dev.permanentway.bridge.overlay` imports JourneyMap types, so a
   player without JourneyMap can still load the mod and use `/pwline`. The registered overlays are
