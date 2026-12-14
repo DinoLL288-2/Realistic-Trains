@@ -1,0 +1,37 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "All Rights Reserved"
+
+[[mods]]
+modId = "permanentway_bridge"
+version = "0.1.0"
+displayName = "Permanent Way JourneyMap Bridge"
+authors = "The Permanent Way"
+description = '''
+Client-only bridge that draws a line exported by The Permanent Way survey as a
+JourneyMap polygon overlay. Place the exported JSON at config/permanent-way/line.json
+and run /pwline reload. JourneyMap is a soft dependency; without it this mod only
+registers the command and does nothing else.
+'''
+
+[[dependencies.permanentway_bridge]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1.0,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.permanentway_bridge]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1]"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.permanentway_bridge]]
+modId = "journeymap"
+type = "optional"
+reason = "Draws the line on the fullscreen map, minimap and local webmap."
+versionRange = "[1.21.1-6.0.0,)"
+ordering = "AFTER"
+side = "CLIENT"

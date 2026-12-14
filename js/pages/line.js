@@ -17,6 +17,7 @@ import {
   LINE_TYPES,
   lineToMarkdown,
   lineToJourneyMapLocations,
+  lineToJourneyMapOverlay,
   lineToCsv,
 } from "../core/line-profile.js";
 import {
@@ -81,7 +82,7 @@ const SEVERITY_LABEL = { critical: "Critical", caution: "Caution", info: "Note",
 /* ------------------------------------------------------------------ */
 
 function optionField(key, label, value, opts = {}) {
-  const { unit = "", step = "any", min = "", max = "", hint = "", options = null } = opts;
+  const { unit = "", step = "any", min = "", max = "", hint = "", options = null, type = "number" } = opts;
   if (options) {
     return `<div class="field">
       <label for="opt-${key}">${escapeHtml(label)}</label>
@@ -95,6 +96,13 @@ function optionField(key, label, value, opts = {}) {
           )
           .join("")}
       </select>
+      ${hint ? `<span class="hint">${escapeHtml(hint)}</span>` : ""}
+    </div>`;
+  }
+  if (type === "text") {
+    return `<div class="field">
+      <label for="opt-${key}">${escapeHtml(label)}</label>
+      <input class="input" id="opt-${key}" data-option="${key}" type="text" value="${escapeHtml(value)}" spellcheck="false" autocomplete="off">
       ${hint ? `<span class="hint">${escapeHtml(hint)}</span>` : ""}
     </div>`;
   }
@@ -250,7 +258,7 @@ app.innerHTML = `
       <div class="tool-meta">
         <span>Whole-line elevation profile</span>
         <span>Curve and gradient speed limits</span>
-        <span>JourneyMap waypoint handoff</span>
+        <span>JourneyMap handoff and overlay export</span>
       </div>
     </div>
   </section>
@@ -368,8 +376,9 @@ app.innerHTML = `
             <p>
               JourneyMap's webmap is a separate client-side addon, normally at
               <code>http://localhost:8080/</code>. It has no public push API that a static
-              GitHub Pages site can call, so this survey does not pretend to sync live. Instead it
-              exports the verified chat-location format and a CSV for manual waypoint entry.
+              GitHub Pages site can call, so this survey does not pretend to sync live. This page
+              offers two handoffs: the verified chat-location format and CSV for manual entry, or a
+              JSON overlay for the companion bridge mod.
             </p>
             <div class="callout callout--note">
               <div class="callout__label">What is verified</div>
@@ -392,6 +401,16 @@ app.innerHTML = `
                 unit: "blocks",
                 step: 1,
               })}
+              ${optionField("dimensionId", "Dimension", line.options.dimensionId, {
+                type: "text",
+                hint: "Namespaced id, e.g. minecraft:overworld or a modded dimension.",
+              })}
+              ${optionField("overlayWidthBlocks", "Overlay width", line.options.overlayWidthBlocks, {
+                unit: "blocks",
+                min: 2,
+                max: 32,
+                step: 1,
+              })}
             </div>
             <div class="plan-actions">
               <button class="btn btn--primary btn--sm" type="button" id="copyLocations">Copy location text</button>
@@ -403,6 +422,23 @@ app.innerHTML = `
               Coordinates are survey-relative. Set the world origin and datum to match the place
               where the first section starts. The survey does not modify a JourneyMap save file.
             </p>
+
+            <div class="line-overlay-block">
+              <h3>Bridge mod overlay</h3>
+              <p>
+                Download the overlay JSON, place it at
+                <code>config/permanent-way/line.json</code> in the instance, then run
+                <code>/pwline reload</code>. The client mod registers the line as a JourneyMap
+                polygon, so it appears in the fullscreen map, minimap and local webmap. Reload it
+                whenever the survey changes.
+              </p>
+              <div class="plan-actions">
+                <button class="btn btn--primary btn--sm" type="button" id="downloadOverlay">Download overlay JSON</button>
+                <a class="btn btn--sm" href="mods.html#journeymap-bridge">Bridge mod notes</a>
+              </div>
+              <p class="hint" id="overlayInfo"></p>
+            </div>
+
             <div class="line-sources">${sourcesHTML([
               "ref-journeymap-webmap",
               "ref-journeymap-waypoints",
@@ -981,6 +1017,19 @@ function renderJourney() {
           : ""
       }</div>`
     : `<p class="hint">Add a station or junction marker to export named locations.</p>`;
+
+  const overlay = lineToJourneyMapOverlay(line, model);
+  const ribbon = overlay.overlays.find((item) => item.kind === "line");
+  const markers = overlay.overlays.length - (ribbon ? 1 : 0);
+  const dimensionValid = /^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(overlay.dimension);
+  qs("#downloadOverlay").disabled = !overlay.overlays.length || !dimensionValid;
+  qs("#overlayInfo").textContent = !dimensionValid
+    ? `"${overlay.dimension}" is not a namespaced dimension id. Use e.g. minecraft:overworld.`
+    : ribbon
+      ? `${overlay.dimension} · ${ribbon.points.length} ribbon points · ${markers} marker${
+          markers === 1 ? "" : "s"
+        } · datum Y ${overlay.datumY}`
+      : "Add a straight or curve before exporting an overlay.";
 }
 
 function renderSaved() {
@@ -1068,7 +1117,7 @@ qs("#lineNotes").addEventListener("input", (event) => {
 qsa("[data-option]").forEach((input) => {
   const update = () => {
     const key = input.dataset.option;
-    if (input.tagName === "SELECT") line.options[key] = input.value;
+    if (input.tagName === "SELECT" || input.type === "text") line.options[key] = input.value;
     else if (input.type === "checkbox") line.options[key] = input.checked;
     else line.options[key] = input.value === "" ? 0 : Number(input.value);
     renderPreviews();
@@ -1300,6 +1349,21 @@ qs("#downloadCsv").addEventListener("click", () => {
   const slug = slugify(line.name) || "line-survey";
   download(`${slug}-journeymap.csv`, csv, "text/csv");
   toast("JourneyMap CSV downloaded.");
+});
+
+qs("#downloadOverlay").addEventListener("click", () => {
+  const overlay = lineToJourneyMapOverlay(line, model);
+  if (!overlay.overlays.length) {
+    toast("Add a straight or curve before exporting an overlay.", "error");
+    return;
+  }
+  if (!/^[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(overlay.dimension)) {
+    toast("Use a namespaced dimension id such as minecraft:overworld.", "error");
+    return;
+  }
+  const slug = slugify(line.name) || "line-survey";
+  download(`${slug}-journeymap-line.json`, JSON.stringify(overlay, null, 2), "application/json");
+  toast("JourneyMap overlay JSON downloaded.");
 });
 
 function slugify(value) {

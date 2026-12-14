@@ -416,6 +416,35 @@
   color: var(--paper-faint);
 }
 
+.line-overlay-block {
+  margin-top: 1.1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+}
+
+.line-overlay-block h3 {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--paper);
+}
+
+.line-overlay-block code {
+  padding: 0.05rem 0.3rem;
+  border: 1px solid var(--line-faint);
+  background: var(--ink-900);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  color: var(--moss-100);
+  overflow-wrap: anywhere;
+}
+
+.line-overlay-block .hint {
+  margin: 0.5rem 0 0;
+}
+
 .line-sources {
   margin-top: 0.6rem;
   border-top: 1px solid var(--line-faint);

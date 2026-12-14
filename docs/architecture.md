@@ -37,7 +37,7 @@ The key rule is the split between **core** and **pages**:
 | `minecraft.js` | Block-scale conversions and Create track/assembly checks (turn size, slope, S-curve, speed) |
 | `evaluate.js` | Design evaluator: takes route/train inputs, returns findings with severity, why, basis and action |
 | `planner-model.js` | Route sketch model: element list → segments/features/vertices → stats, SVG-ready geometry, issues, Markdown export |
-| `line-profile.js` | Whole-line survey: reuses planner geometry, adds curve, falling-grade braking and line-ceiling limits, a tractive-effort check, summaries and JourneyMap/CSV/Markdown exports |
+| `line-profile.js` | Whole-line survey: reuses planner geometry, adds curve, falling-grade braking and line-ceiling limits, a tractive-effort check, summaries, JourneyMap location/CSV/Markdown exports and the bridge-mod overlay JSON |
 | `storage.js` | Versioned `localStorage` persistence and import/export/reset |
 
 ### Data
@@ -143,6 +143,19 @@ Rules:
   `[name:text, x:#, y:#, z:#]` and a CSV for manual waypoint entry. The webmap is a client-side
   addon served locally (default `http://localhost:8080/`); it has no documented public
   push/overlay HTTP API for a static GitHub Pages site, so the survey does not claim a live sync.
+- **JourneyMap overlay export** is a versioned JSON file for the optional bridge mod in
+  `journeymap-bridge/`. It is not a web API. The ribbon is built by offsetting the sampled
+  centreline to a configurable width, mitring each vertex and orienting the ring
+  counter-clockwise (JourneyMap treats counter-clockwise as a hull and clockwise as a hole).
+  Station and junction markers are small labelled squares. Every polygon is flat in XZ at the
+  chosen datum Y, because JourneyMap polygons have no elevation surface. The export carries the
+  line name, dimension, origin, scale and colours; the mod validates format/version, point count,
+  coordinate range, colours, opacities and ring area before drawing.
+- **Bridge mod boundary.** The mod is client-only and compiled against the JourneyMap API as a
+  `compileOnly` dependency. Only `dev.permanentway.bridge.overlay` imports JourneyMap types, so a
+  player without JourneyMap can still load the mod and use `/pwline`. The registered overlays are
+  global to the client and dimension, not scoped to a save; tight loops can make a ribbon
+  self-intersect. The mod reads a local file and never contacts the site.
 
 ## Extending the site
 

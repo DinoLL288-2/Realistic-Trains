@@ -61,6 +61,8 @@ export const LINE_OPTIONS = Object.freeze({
   datumYBlocks: 64,
   originXBlocks: 0,
   originZBlocks: 0,
+  dimensionId: "minecraft:overworld",
+  overlayWidthBlocks: 6,
 });
 
 export const LINE_TYPES = Object.keys(ELEMENT_TYPES);
@@ -433,6 +435,213 @@ export function lineToJourneyMapLocations(raw, precomputed = null) {
     points.push({ name: feature.name, x: feature.x, z: feature.y, elevation: feature.elevation });
   });
   return points.map((point) => location(point.name, point.x, point.elevation, point.z));
+}
+
+/* JourneyMap bridge-mod overlay -------------------------------------- */
+
+const OVERLAY_COLOURS = Object.freeze({
+  line: "#9fb383",
+  station: "#9fb383",
+  loop: "#6f9b6b",
+  junction: "#c9a45c",
+  siding: "#829a66",
+  signal: "#c2564a",
+  turntable: "#6f8fa3",
+});
+
+const OVERLAY_MARKER_BLOCKS = Object.freeze({
+  station: 9,
+  loop: 8,
+  junction: 7,
+  siding: 5,
+  signal: 4,
+});
+
+/** Twice the signed ring area, using JourneyMap's x/z winding convention. */
+function signedRingArea(points) {
+  let sum = 0;
+  for (let index = 0; index < points.length; index += 1) {
+    const a = points[index];
+    const b = points[(index + 1) % points.length];
+    sum += (b[0] - a[0]) * (b[1] + a[1]);
+  }
+  return sum;
+}
+
+/**
+ * JourneyMap treats counter-clockwise rings as hulls and clockwise rings as
+ * holes, and asks for the lower-left (south-west) point first. Reverse and
+ * rotate the ring without changing its shape.
+ */
+function orientRing(points) {
+  const ring = signedRingArea(points) < 0 ? [...points].reverse() : [...points];
+  let start = 0;
+  ring.forEach((point, index) => {
+    if (point[0] - point[1] < ring[start][0] - ring[start][1]) start = index;
+  });
+  return ring.slice(start).concat(ring.slice(0, start));
+}
+
+function integerRing(points) {
+  const ring = [];
+  points.forEach((point) => {
+    const x = Math.round(point[0]);
+    const z = Math.round(point[1]);
+    const last = ring[ring.length - 1];
+    if (!last || last[0] !== x || last[1] !== z) ring.push([x, z]);
+  });
+  if (ring.length > 1) {
+    const first = ring[0];
+    const last = ring[ring.length - 1];
+    if (first[0] === last[0] && first[1] === last[1]) ring.pop();
+  }
+  return orientRing(ring);
+}
+
+/**
+ * Turn a centreline into a ribbon of the requested width. Each vertex is
+ * mitred to the angle between its two edges, capped at about 2.9 half-widths
+ * so a hairpin does not throw a spike across the map.
+ */
+function offsetPolyline(rawPoints, halfWidth) {
+  const points = [];
+  rawPoints.forEach((point) => {
+    const last = points[points.length - 1];
+    if (!last || Math.abs(last[0] - point[0]) > 1e-9 || Math.abs(last[1] - point[1]) > 1e-9) {
+      points.push(point);
+    }
+  });
+  if (points.length < 2) return null;
+
+  const left = [];
+  const right = [];
+  points.forEach((current, index) => {
+    const prev = points[index - 1] || current;
+    const next = points[index + 1] || current;
+    let inX = current[0] - prev[0];
+    let inZ = current[1] - prev[1];
+    let outX = next[0] - current[0];
+    let outZ = next[1] - current[1];
+    let inLength = Math.hypot(inX, inZ);
+    let outLength = Math.hypot(outX, outZ);
+    if (inLength < 1e-9) {
+      inX = outX;
+      inZ = outZ;
+      inLength = outLength;
+    }
+    if (outLength < 1e-9) {
+      outX = inX;
+      outZ = inZ;
+      outLength = inLength;
+    }
+    if (inLength < 1e-9) return;
+    inX /= inLength;
+    inZ /= inLength;
+    outX /= outLength;
+    outZ /= outLength;
+
+    const inNormalX = -inZ;
+    const inNormalZ = inX;
+    const outNormalX = -outZ;
+    const outNormalZ = outX;
+    let miterX = inNormalX + outNormalX;
+    let miterZ = inNormalZ + outNormalZ;
+    let miterLength = Math.hypot(miterX, miterZ);
+    if (miterLength < 1e-9) {
+      miterX = outNormalX;
+      miterZ = outNormalZ;
+      miterLength = 1;
+    }
+    miterX /= miterLength;
+    miterZ /= miterLength;
+    const cosine = Math.max(0.35, miterX * inNormalX + miterZ * inNormalZ);
+    const scale = halfWidth / cosine;
+
+    left.push([current[0] + miterX * scale, current[1] + miterZ * scale]);
+    right.push([current[0] - miterX * scale, current[1] - miterZ * scale]);
+  });
+
+  return integerRing([...left, ...right.reverse()]);
+}
+
+function blockSquare(x, z, sizeBlocks) {
+  const half = Math.max(1, Number(sizeBlocks) / 2);
+  const minX = Math.floor(x - half);
+  const maxX = Math.ceil(x + half);
+  const minZ = Math.floor(z - half);
+  const maxZ = Math.ceil(z + half);
+  return [
+    [minX, maxZ],
+    [maxX, maxZ],
+    [maxX, minZ],
+    [minX, minZ],
+  ];
+}
+
+/**
+ * Export the survey as the JSON document read by the companion JourneyMap
+ * bridge mod. The ribbon is a thin polygon around the surveyed centreline;
+ * stations and junctions become small labelled squares.
+ *
+ * JourneyMap polygons are flat in XZ, so every point uses the survey's datum Y.
+ * The schema is versioned because the mod validates it before drawing.
+ */
+export function lineToJourneyMapOverlay(raw, precomputed = null) {
+  const line = precomputed?.line || normaliseLine(raw);
+  const result = precomputed || computeLineSurvey(line);
+  const options = result.options;
+  const scale = Number(options.scaleMPerBlock) || 1;
+  const originX = Number(options.originXBlocks) || 0;
+  const originZ = Number(options.originZBlocks) || 0;
+  const datumY = Math.round(Number(options.datumYBlocks) || 64);
+  const widthBlocks = Math.max(2, Number(options.overlayWidthBlocks) || 6);
+
+  const toBlock = (point) => [originX + point.x / scale, originZ + point.y / scale];
+  const overlays = [];
+  const ribbon = offsetPolyline(result.points.map(toBlock), widthBlocks / 2);
+  if (ribbon) {
+    overlays.push({
+      label: line.name || "Line survey",
+      kind: "line",
+      points: ribbon,
+      strokeColor: OVERLAY_COLOURS.line,
+      fillColor: OVERLAY_COLOURS.line,
+      strokeOpacity: 0.9,
+      fillOpacity: 0.18,
+      strokeWidth: 2,
+      labelColor: "#e9e5d8",
+    });
+  }
+
+  result.features.forEach((feature) => {
+    const colour = OVERLAY_COLOURS[feature.type] || OVERLAY_COLOURS.line;
+    const size = feature.type === "turntable"
+      ? Math.min(32, Math.max(3, (Number(feature.diameterM) || 6) / scale))
+      : OVERLAY_MARKER_BLOCKS[feature.type] || 5;
+    const [x, z] = toBlock(feature);
+    overlays.push({
+      label: feature.name || ELEMENT_TYPES[feature.type]?.label || feature.type,
+      kind: feature.type,
+      points: blockSquare(x, z, size),
+      strokeColor: colour,
+      fillColor: colour,
+      strokeOpacity: 0.95,
+      fillOpacity: 0.55,
+      strokeWidth: 1,
+      labelColor: "#e9e5d8",
+    });
+  });
+
+  return {
+    format: "permanent-way-line",
+    version: 1,
+    name: line.name || "Line survey",
+    dimension: String(options.dimensionId || "").trim() || "minecraft:overworld",
+    datumY,
+    scaleMPerBlock: scale,
+    origin: { x: originX, z: originZ },
+    overlays,
+  };
 }
 
 /** CSV for spreadsheets or a manual JourneyMap waypoint entry pass. */

@@ -1,3 +1,8 @@
 node_modules/
 .DS_Store
 *.log
+
+# JourneyMap bridge build output
+journeymap-bridge/.gradle/
+journeymap-bridge/build/
+journeymap-bridge/run/

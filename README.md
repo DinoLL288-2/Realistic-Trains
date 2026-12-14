@@ -4,8 +4,9 @@ A static, interactive handbook for building believable steam railways in Minecra
 engineering first, block scale second, and no invented specifications.
 
 The site targets **Minecraft 1.21.1 / NeoForge** with **Create 6**, **Sable**, **Create:
-Aeronautics** and **Create: Loconautics 0.1.4BETA**. It is a learning and planning aid, not a mod
-and not a game client.
+Aeronautics** and **Create: Loconautics 0.1.4BETA**. It is a learning and planning aid, not a game
+client. A separate, optional client mod in `journeymap-bridge/` draws an exported line survey on
+JourneyMap; the site itself still has no backend and no live game integration.
 
 ---
 
@@ -18,8 +19,8 @@ and not a game client.
 | `calculators.html` | Six calculators: curves and cant, bend studio, gradient and power, braking and signals, scale and Create limits, locomotive comparison |
 | `evaluator.html` | Route-and-train design check with explainable findings and saved designs |
 | `planner.html` | Route sketch with stations, loops, junctions, sidings, signals, turntables, gradient profile and issue list |
-| `line.html` | Whole-line survey: map, elevation profile, theoretical speed limits from curvature and gradient, saved lines and JourneyMap handoff |
-| `mods.html` | Verified Create and Loconautics capabilities, version snapshot, build order and limitations |
+| `line.html` | Whole-line survey: map, elevation profile, theoretical speed limits from curvature and gradient, saved lines, JourneyMap waypoint/CSV handoff and bridge-mod overlay export |
+| `mods.html` | Verified Create and Loconautics capabilities, version snapshot, build order, bridge mod notes and limitations |
 | `reference.html` | Glossary search, formula sheet, standard values, locomotive data, full source list and local data control |
 | `404.html` | Static fallback page |
 
@@ -72,8 +73,45 @@ npm test
 The suite covers unit conversions, cant and curve geometry, bend fitting, grade and braking
 formulas, tractive effort against published figures, Create constraints, the evaluator, the
 planner model and the line survey (profile limits, gradient braking, tractive-effort checks,
-exports and saved-survey persistence). It does not test the DOM; the pages are smoke-tested in a
-browser.
+exports, saved-survey persistence and the JourneyMap overlay geometry). It does not test the DOM;
+the pages are smoke-tested in a browser.
+
+The bridge mod has its own parser tests:
+
+```bash
+cd journeymap-bridge
+./gradlew test
+```
+
+---
+
+## JourneyMap bridge mod (optional)
+
+`journeymap-bridge/` is a client-only NeoForge 1.21.1 mod. It reads the JSON file exported by
+the whole-line survey and registers the line ribbon and station/junction markers as JourneyMap
+`PolygonOverlay`s. JourneyMap is a soft dependency: without it, the mod only registers the
+`/pwline` command.
+
+The handoff is a file, not a live connection:
+
+1. In `line.html`, set the world origin, datum Y, dimension and overlay width, then press
+   **Download overlay JSON**.
+2. Put the file at `.minecraft/config/permanent-way/line.json`.
+3. In game, run `/pwline reload`. `/pwline status` reports the loaded line and `/pwline clear`
+   removes it.
+
+Build with Java 21:
+
+```bash
+cd journeymap-bridge
+./gradlew build
+# jar: journeymap-bridge/build/libs/permanentway_bridge-0.1.0.jar
+```
+
+The overlay is flat in XZ at the chosen datum Y; it does not draw the elevation profile. It is also
+not scoped to a save: a loaded overlay appears in every world of the same dimension until cleared.
+See `mods.html#journeymap-bridge` and [docs/architecture.md](docs/architecture.md) for the schema
+and limits.
 
 ---
 
@@ -132,6 +170,9 @@ See [docs/deployment.md](docs/deployment.md) for a pre-publish checklist.
 │   │   ├── tabs.js
 │   │   └── quiz.js
 │   └── pages/            one entry point per page
+├── journeymap-bridge/    client-only NeoForge 1.21.1 JourneyMap bridge
+│   ├── src/              mod sources and parser tests
+│   └── build.gradle
 ├── tests/
 │   └── core.test.mjs
 └── docs/

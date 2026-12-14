@@ -63,6 +63,7 @@ import {
   speedLimitForSegment,
   maxSpeedForBrakingDistance,
   lineToJourneyMapLocations,
+  lineToJourneyMapOverlay,
   lineToCsv,
   lineToMarkdown,
 } from "../js/core/line-profile.js";
@@ -572,6 +573,99 @@ test("line: JourneyMap, CSV and Markdown exports use the verified shape", () => 
   assert.match(markdown, /^# Export line/m);
   assert.match(markdown, /## JourneyMap handoff/);
   assert.match(markdown, /## Sections/);
+});
+
+test("line: JourneyMap overlay export is a counter-clockwise ribbon with markers", () => {
+  const survey = computeLineSurvey({
+    name: "Overlay line",
+    sections: [
+      { type: "station", name: "Moor End", platformM: 80, coachCount: 2 },
+      { type: "straight", name: "Approach", lengthM: 400, gradePct: 0 },
+      { type: "junction", name: "West Fork", branchAngleDeg: 25 },
+      { type: "curve", name: "Bend", radiusM: 250, angleDeg: 45, direction: "right", gradePct: 0.5 },
+    ],
+    options: {
+      ...LINE_OPTIONS,
+      originXBlocks: 100,
+      datumYBlocks: 70,
+      originZBlocks: -40,
+      overlayWidthBlocks: 8,
+    },
+  });
+
+  const doc = lineToJourneyMapOverlay(null, survey);
+  assert.equal(doc.format, "permanent-way-line");
+  assert.equal(doc.version, 1);
+  assert.equal(doc.dimension, "minecraft:overworld");
+  assert.equal(doc.datumY, 70);
+  assert.equal(doc.origin.x, 100);
+  assert.equal(doc.origin.z, -40);
+  assert.equal(doc.scaleMPerBlock, LINE_OPTIONS.scaleMPerBlock);
+
+  const ribbon = doc.overlays.find((overlay) => overlay.kind === "line");
+  assert.ok(ribbon);
+  assert.ok(ribbon.points.length >= 4);
+  ribbon.points.forEach(([x, z]) => {
+    assert.ok(Number.isInteger(x));
+    assert.ok(Number.isInteger(z));
+  });
+
+  // JourneyMap treats counter-clockwise rings as hulls.
+  let area = 0;
+  for (let index = 0; index < ribbon.points.length; index += 1) {
+    const [x1, z1] = ribbon.points[index];
+    const [x2, z2] = ribbon.points[(index + 1) % ribbon.points.length];
+    area += (x2 - x1) * (z2 + z1);
+  }
+  assert.ok(area > 0, "ribbon must be counter-clockwise");
+
+  // The documented lower-left (south-west) starting point.
+  const [firstX, firstZ] = ribbon.points[0];
+  ribbon.points.forEach(([x, z]) => {
+    assert.ok(x - z >= firstX - firstZ, "ring must start at its south-west point");
+  });
+
+  // Measure across the first straight, before the curve turns away.
+  const nearStart = ribbon.points.filter(([x]) => x >= 100 && x <= 140);
+  const zs = nearStart.map(([, z]) => z);
+  assert.ok(Math.max(...zs) - Math.min(...zs) >= 7, "ribbon should be about 8 blocks wide");
+
+  const markers = doc.overlays.filter((overlay) => overlay.kind !== "line");
+  const station = markers.find((marker) => marker.label === "Moor End");
+  const junction = markers.find((marker) => marker.label === "West Fork");
+  assert.equal(station?.kind, "station");
+  assert.equal(junction?.kind, "junction");
+  markers.forEach((marker) => assert.equal(marker.points.length, 4));
+
+  const centre = (marker) => [
+    marker.points.reduce((sum, point) => sum + point[0], 0) / marker.points.length,
+    marker.points.reduce((sum, point) => sum + point[1], 0) / marker.points.length,
+  ];
+  const [stationX, stationZ] = centre(station);
+  assert.ok(Math.abs(stationX - 100) <= 1);
+  assert.ok(Math.abs(stationZ + 40) <= 1);
+
+  const empty = lineToJourneyMapOverlay({
+    name: "Empty",
+    sections: [],
+    options: { ...LINE_OPTIONS },
+  });
+  assert.equal(empty.overlays.length, 0);
+  assert.equal(empty.name, "Empty");
+
+  const trimmed = lineToJourneyMapOverlay({
+    name: "Trimmed",
+    sections: [],
+    options: { ...LINE_OPTIONS, dimensionId: "  minecraft:the_nether  " },
+  });
+  assert.equal(trimmed.dimension, "minecraft:the_nether");
+
+  const fallback = lineToJourneyMapOverlay({
+    name: "Fallback",
+    sections: [],
+    options: { ...LINE_OPTIONS, dimensionId: "   " },
+  });
+  assert.equal(fallback.dimension, "minecraft:overworld");
 });
 
 test("line: saved surveys persist and can be removed", () => {

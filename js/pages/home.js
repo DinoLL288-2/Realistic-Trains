@@ -144,7 +144,7 @@ app.innerHTML = `
           <span class="card__kicker">Line survey</span>
           <h3>Map the whole line, then read its limits</h3>
           <p>Plot the entire alignment with elevation and derive a theoretical speed limit from curvature, falling-grade braking and a chosen line ceiling. The survey grows with the branch.</p>
-          <span class="card__meta">Elevation profile · speed profile · JourneyMap handoff</span>
+          <span class="card__meta">Elevation profile · speed profile · JourneyMap handoff and overlay</span>
         </a>
         <a class="card tool-card" href="reference.html">
           <span class="card__kicker">Reference</span>

@@ -96,6 +96,53 @@ app.innerHTML = `
     </div>
   </div>
 
+  <div class="page tool-section tool-section--tight" id="journeymap-bridge">
+    <div class="tool-head">
+      <h2>JourneyMap bridge (companion mod)</h2>
+      <p>A small client-only mod that draws a line survey on JourneyMap. It is not part of Create and it is not a live link to this page.</p>
+    </div>
+    <div class="mod-grid">
+      <article class="mod-card">
+        <h3>What it does</h3>
+        <ul>
+          <li>Reads <code>config/permanent-way/line.json</code>, the file exported from the line survey.</li>
+          <li>Registers the ribbon and station or junction markers as JourneyMap polygon overlays.</li>
+          <li>Reloads on <code>/pwline reload</code>; <code>/pwline status</code> and <code>/pwline clear</code> are also available.</li>
+          <li>JourneyMap is a soft dependency. Without it the mod loads and registers the command, but draws nothing.</li>
+        </ul>
+      </article>
+      <article class="mod-card">
+        <h3>What it is not</h3>
+        <ul>
+          <li>Not a web API and not a live sync. The site downloads a file; the mod reads that file.</li>
+          <li>Not a terrain model. JourneyMap polygons are flat in XZ, so the ribbon uses one datum Y; gradients stay in the survey.</li>
+          <li>Not save-scoped. A loaded overlay appears in every world of the matching dimension until cleared.</li>
+          <li>Not a signalling or timetable layer. A tight loop can also make a ribbon self-intersect.</li>
+        </ul>
+      </article>
+      <article class="mod-card">
+        <h3>Build and install</h3>
+        <ul>
+          <li>Source lives in <code>journeymap-bridge/</code> and builds with Java 21 and the Gradle wrapper.</li>
+          <li>Targets NeoForge 21.1 and the JourneyMap 6.0.x line for Minecraft 1.21.1.</li>
+          <li>Run <code>./gradlew build</code>; the jar lands in <code>build/libs/</code>.</li>
+          <li>Use the same Minecraft instance for the export's block scale, origin and dimension.</li>
+        </ul>
+      </article>
+    </div>
+    <div class="callout callout--note" style="margin-top:1.2rem">
+      <div class="callout__label">Verified route</div>
+      <p>
+        JourneyMap's client API accepts a <code>PolygonOverlay</code> and shows it in the fullscreen
+        map, minimap and webmap. The 1.21.1 webmap addon serialises registered polygon draw steps at
+        <code>/polygons</code>, which is why the overlay appears there without a second integration.
+      </p>
+    </div>
+    <div style="margin-top:1rem">${sourcesHTML(["ref-journeymap-api", "ref-journeymap-webmap"], {
+      compact: true,
+    })}</div>
+  </div>
+
   <div class="page tool-section tool-section--tight">
     <div class="tool-head">
       <h2>A build order that works</h2>
